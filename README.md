@@ -1,6 +1,18 @@
 # WindowToggler
 
-单文件、零外部依赖的 Win32 C++ 工具，用于枚举、筛选并强行显示/隐藏被 `SW_HIDE` 彻底隐藏的 Windows 顶层窗口。同时支持**图形界面（GUI）**与**命令行（CLI）**两种模式。
+零外部依赖的 Win32 C++ 工具，用于枚举、筛选并强行显示/隐藏被 `SW_HIDE` 彻底隐藏的 Windows 顶层窗口。同时支持**图形界面（GUI）**与**命令行（CLI）**两种模式。
+
+## 目录结构
+
+```text
+src/
+├── win32_common.h       # 统一 Win32 宏配置（Unicode / Vista+ / WIN32_LEAN_AND_MEAN / NOMINMAX）
+├── string_utils.h/.cpp  # 字符串大小写、HWND 格式化、.exe 后缀去除、错误文本格式化
+├── window_ops.h/.cpp    # 顶层窗口枚举、进程名读取、置顶激活、移回主屏、显示/隐藏控制
+├── cli.h/.cpp           # 命令行参数解析、控制台/重定向输出与批处理执行
+├── gui.h/.cpp           # 主窗口、ListView、DeferWindowPos 无闪烁布局与消息循环
+└── main.cpp             # WinMain 入口（分发 CLI / GUI）及 MSVC 链接与 ComCtl32 v6 manifest
+```
 
 ## 功能特性
 
@@ -47,13 +59,14 @@ WindowToggler.exe --show --hwnd 0x001A0B2C --move-onscreen
 
 ### MSVC（Developer Command Prompt for VS）
 ```bat
-cl /EHsc /std:c++17 /utf-8 /O2 /MT WindowToggler.cpp /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
+if not exist build mkdir build
+cl /EHsc /std:c++17 /utf-8 /O2 /MT /Isrc /Fe:build\WindowToggler.exe /Fo:build\ src\*.cpp /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
 ```
 > 请务必加上 `/utf-8`，避免中文字符串在默认代码页下编译异常或乱码。
 
 ### MinGW-w64（g++）
 ```bash
-g++ -std=c++17 -O2 -mwindows -finput-charset=UTF-8 WindowToggler.cpp -o WindowToggler.exe -lcomctl32 -lgdi32 -luser32 -lshell32
+g++ -std=c++17 -O2 -mwindows -finput-charset=UTF-8 -Isrc src/*.cpp -o WindowToggler.exe -lcomctl32 -lgdi32 -luser32 -lshell32
 ```
 
 ## 注意事项
