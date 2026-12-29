@@ -720,6 +720,7 @@ void HandleSelectedAction(int mode) {
 
 void LayoutControls(int cx, int cy) {
     if (!g_hStatus || !g_hList) return;
+    if (cx <= 0 || cy <= 0) return;
 
     const int M = 10;
     const int topY = 10;
@@ -737,35 +738,51 @@ void LayoutControls(int cx, int cy) {
     int wVisible = 86;
     int wHidden = 86;
 
-    MoveWindow(g_hBtnRefresh, right - wRefresh, topY, wRefresh, topH, TRUE);
-    right -= (wRefresh + 8);
-    MoveWindow(g_hChkTitled, right - wTitled, topY + 2, wTitled, 22, TRUE);
-    right -= (wTitled + 8);
-    MoveWindow(g_hChkVisible, right - wVisible, topY + 2, wVisible, 22, TRUE);
-    right -= (wVisible + 8);
-    MoveWindow(g_hChkHidden, right - wHidden, topY + 2, wHidden, 22, TRUE);
-    right -= (wHidden + 12);
+    int xRefresh = right - wRefresh; right -= (wRefresh + 8);
+    int xTitled  = right - wTitled;  right -= (wTitled + 8);
+    int xVisible = right - wVisible; right -= (wVisible + 8);
+    int xHidden  = right - wHidden;  right -= (wHidden + 12);
 
-    MoveWindow(g_hLblFilter, M, topY + 4, 42, 20, TRUE);
     int editX = M + 44;
     int editW = std::max(120, right - editX);
-    MoveWindow(g_hEditFilter, editX, topY + 1, editW, 24, TRUE);
 
     // 底部按钮栏
     int btnH = 30;
     int btnY = cy - statusH - M - btnH;
-    int bx = M;
-    MoveWindow(g_hBtnShow, bx, btnY, 120, btnH, TRUE); bx += 128;
-    MoveWindow(g_hBtnRestore, bx, btnY, 152, btnH, TRUE); bx += 160;
-    MoveWindow(g_hBtnHide, bx, btnY, 120, btnH, TRUE); bx += 128;
-    MoveWindow(g_hBtnMove, bx, btnY, 100, btnH, TRUE); bx += 112;
-    int hintW = std::max(0, cx - M - bx);
-    MoveWindow(g_hLblHint, bx, btnY + 6, hintW, 20, TRUE);
+    int xShow    = M;
+    int xRestore = xShow + 128;
+    int xHide    = xRestore + 160;
+    int xMove    = xHide + 128;
+    int xHint    = xMove + 112;
+    int hintW    = std::max(0, cx - M - xHint);
 
     // 中间列表视图
     int listY = topY + topH + 8;
     int listH = std::max(80, btnY - 8 - listY);
-    MoveWindow(g_hList, M, listY, std::max(100, cx - 2 * M), listH, TRUE);
+    int listW = std::max(100, cx - 2 * M);
+
+    HDWP hdwp = BeginDeferWindowPos(12);
+    if (hdwp) {
+        auto defer = [&](HWND h, int x, int y, int w, int ht) {
+            if (hdwp && h) {
+                hdwp = DeferWindowPos(hdwp, h, nullptr, x, y, w, ht,
+                                      SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        };
+        defer(g_hBtnRefresh, xRefresh, topY, wRefresh, topH);
+        defer(g_hChkTitled,  xTitled,  topY + 2, wTitled, 22);
+        defer(g_hChkVisible, xVisible, topY + 2, wVisible, 22);
+        defer(g_hChkHidden,  xHidden,  topY + 2, wHidden, 22);
+        defer(g_hLblFilter,  M,        topY + 4, 42, 20);
+        defer(g_hEditFilter, editX,    topY + 1, editW, 24);
+        defer(g_hBtnShow,    xShow,    btnY, 120, btnH);
+        defer(g_hBtnRestore, xRestore, btnY, 152, btnH);
+        defer(g_hBtnHide,    xHide,    btnY, 120, btnH);
+        defer(g_hBtnMove,    xMove,    btnY, 100, btnH);
+        defer(g_hLblHint,    xHint,    btnY + 6, hintW, 20);
+        defer(g_hList,       M,        listY, listW, listH);
+        if (hdwp) EndDeferWindowPos(hdwp);
+    }
 }
 
 LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -854,7 +871,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
     }
 
     case WM_SIZE:
-        LayoutControls(LOWORD(lParam), HIWORD(lParam));
+        if (wParam != SIZE_MINIMIZED) {
+            LayoutControls(LOWORD(lParam), HIWORD(lParam));
+        }
         return 0;
 
     case WM_GETMINMAXINFO: {
@@ -970,7 +989,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
     const wchar_t* kClassName = L"WindowTogglerMainWnd";
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = 0; // 避免改变窗口大小时触发整个客户区重绘闪烁
     wc.lpfnWndProc = MainWndProc;
     wc.hInstance = hInstance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -985,7 +1004,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
 
     HWND hwnd = CreateWindowExW(
         0, kClassName, L"WindowToggler - 隐藏窗口显示/管理工具",
-        WS_OVERLAPPEDWINDOW,
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 980, 580,
         nullptr, nullptr, hInstance, nullptr);
     if (!hwnd) {
