@@ -1,0 +1,41 @@
+name: Build Windows Executable
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-msvc-x64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build WindowToggler.exe (MSVC x64)
+        shell: cmd
+        run: |
+          set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+          for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL (
+            echo Visual Studio C++ build tools not found.
+            exit /b 1
+          )
+          call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          if not exist build mkdir build
+          cl /nologo /EHsc /std:c++17 /utf-8 /O2 /MT /W4 /Fe:build\WindowToggler.exe /Fo:build\ WindowToggler.cpp /link /SUBSYSTEM:WINDOWS
+          dir build\WindowToggler.exe
+
+      - name: Upload WindowToggler.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindowToggler-x64
+          path: build/WindowToggler.exe
+          if-no-files-found: error
