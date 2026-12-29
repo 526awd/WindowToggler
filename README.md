@@ -47,7 +47,7 @@ WindowToggler.exe --show --hwnd 0x001A0B2C --move-onscreen
 
 ### MSVC（Developer Command Prompt for VS）
 ```bat
-cl /EHsc /std:c++17 /utf-8 /O2 WindowToggler.cpp /link /SUBSYSTEM:WINDOWS
+cl /EHsc /std:c++17 /utf-8 /O2 /MT WindowToggler.cpp /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
 ```
 > 请务必加上 `/utf-8`，避免中文字符串在默认代码页下编译异常或乱码。
 

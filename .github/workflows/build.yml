@@ -30,8 +30,8 @@ jobs:
           )
           call "%VSINSTALL%\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
           if not exist build mkdir build
-          cl /nologo /EHsc /std:c++17 /utf-8 /O2 /MT /W4 /Fe:build\WindowToggler.exe /Fo:build\ WindowToggler.cpp /link /SUBSYSTEM:WINDOWS
-          dir build\WindowToggler.exe
+          cl /nologo /EHsc /std:c++17 /utf-8 /O2 /MT /W4 /Fe:build\WindowToggler.exe /Fo:build\ WindowToggler.cpp /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
+          dir build\
 
       - name: Upload WindowToggler.exe artifact
         uses: actions/upload-artifact@v4
@@ -39,3 +39,33 @@ jobs:
           name: WindowToggler-x64
           path: build/WindowToggler.exe
           if-no-files-found: error
+
+  release:
+    needs: build-msvc-x64
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download WindowToggler.exe artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WindowToggler-x64
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/WindowToggler.exe -R "$REPO" --clobber
+          else
+            gh release create "$TAG" dist/WindowToggler.exe -R "$REPO" \
+              --target "$SHA" \
+              --title "WindowToggler $TAG" \
+              --generate-notes
+          fi
