@@ -1,4 +1,5 @@
 #include "gui.h"
+#include "elevation.h"
 #include "string_utils.h"
 #include "window_ops.h"
 
@@ -8,6 +9,10 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#ifndef BCM_SETSHIELD
+#define BCM_SETSHIELD 0x160C
+#endif
 
 namespace wt {
 namespace {
@@ -26,7 +31,8 @@ enum ControlId {
     IDC_BTN_MOVE        = 110,
     IDC_STATUSBAR       = 111,
     IDC_LBL_FILTER      = 112,
-    IDC_LBL_HINT        = 113
+    IDC_LBL_HINT        = 113,
+    IDC_BTN_ADMIN       = 114
 };
 
 inline HMENU IdToHmenu(ControlId id) {
@@ -47,8 +53,10 @@ HWND g_hBtnRestore = nullptr;
 HWND g_hBtnHide = nullptr;
 HWND g_hBtnMove = nullptr;
 HWND g_hLblHint = nullptr;
+HWND g_hBtnAdmin = nullptr;
 HWND g_hStatus = nullptr;
 HFONT g_hFont = nullptr;
+bool g_isAdmin = false;
 
 std::vector<WindowInfo> g_windows;
 
@@ -209,14 +217,16 @@ void LayoutControls(int cx, int cy) {
     int xHide    = xRestore + 160;
     int xMove    = xHide + 128;
     int xHint    = xMove + 112;
-    int hintW    = std::max(0, cx - M - xHint);
+    int wAdmin   = 140;
+    int xAdmin   = std::max(xMove + 108, cx - M - wAdmin);
+    int hintW    = std::max(0, xAdmin - 10 - xHint);
 
     // 中间列表视图
     int listY = topY + topH + 8;
     int listH = std::max(80, btnY - 8 - listY);
     int listW = std::max(100, cx - 2 * M);
 
-    HDWP hdwp = BeginDeferWindowPos(12);
+    HDWP hdwp = BeginDeferWindowPos(13);
     if (hdwp) {
         auto defer = [&](HWND h, int x, int y, int w, int ht) {
             if (hdwp && h) {
@@ -235,6 +245,7 @@ void LayoutControls(int cx, int cy) {
         defer(g_hBtnHide,    xHide,    btnY, 120, btnH);
         defer(g_hBtnMove,    xMove,    btnY, 100, btnH);
         defer(g_hLblHint,    xHint,    btnY + 6, hintW, 20);
+        defer(g_hBtnAdmin,   xAdmin,   btnY, wAdmin, btnH);
         defer(g_hList,       M,        listY, listW, listH);
         if (hdwp) EndDeferWindowPos(hdwp);
     }
@@ -297,9 +308,18 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         g_hBtnMove = CreateWindowExW(0, L"BUTTON", L"移回主屏",
                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                      0, 0, 0, 0, hwnd, IdToHmenu(IDC_BTN_MOVE), hInst, nullptr);
-        g_hLblHint = CreateWindowExW(0, L"STATIC", L"双击条目可还原并置顶 | 管理员窗口需以管理员运行",
+        g_hLblHint = CreateWindowExW(0, L"STATIC", L"双击条目可还原并置顶",
                                      WS_CHILD | WS_VISIBLE | SS_LEFT | SS_ENDELLIPSIS,
                                      0, 0, 0, 0, hwnd, IdToHmenu(IDC_LBL_HINT), hInst, nullptr);
+        g_hBtnAdmin = CreateWindowExW(0, L"BUTTON",
+                                      g_isAdmin ? L"已是管理员" : L"以管理员运行",
+                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                      0, 0, 0, 0, hwnd, IdToHmenu(IDC_BTN_ADMIN), hInst, nullptr);
+        if (g_isAdmin) {
+            EnableWindow(g_hBtnAdmin, FALSE);
+        } else {
+            SendMessageW(g_hBtnAdmin, BCM_SETSHIELD, 0, TRUE);
+        }
         g_hStatus = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                                     0, 0, 0, 0, hwnd, IdToHmenu(IDC_STATUSBAR), hInst, nullptr);
 
@@ -310,7 +330,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         for (HWND ctrl : {g_hLblFilter, g_hEditFilter, g_hChkHidden, g_hChkVisible, g_hChkTitled,
                           g_hBtnRefresh, g_hList, g_hBtnShow, g_hBtnRestore, g_hBtnHide,
-                          g_hBtnMove, g_hLblHint, g_hStatus}) {
+                          g_hBtnMove, g_hLblHint, g_hBtnAdmin, g_hStatus}) {
             ApplyFont(ctrl);
         }
 
@@ -353,6 +373,21 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         case IDC_BTN_MOVE:
             HandleSelectedAction(id);
             return 0;
+        case IDC_BTN_ADMIN:
+            if (HIWORD(wParam) == BN_CLICKED) {
+                if (g_isAdmin) {
+                    SetStatusText(L"当前已处于管理员权限。");
+                    return 0;
+                }
+                std::wstring errMsg;
+                if (RelaunchAsAdmin(hwnd, errMsg)) {
+                    DestroyWindow(hwnd);
+                } else {
+                    SetStatusText(errMsg);
+                }
+                return 0;
+            }
+            break;
         default:
             break;
         }
@@ -411,6 +446,8 @@ void TryEnableDpiAwareness() {
 int RunGui(HINSTANCE hInstance, int nCmdShow) {
     TryEnableDpiAwareness();
 
+    g_isAdmin = IsRunningAsAdmin();
+
     INITCOMMONCONTROLSEX icc{};
     icc.dwSize = sizeof(icc);
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES;
@@ -432,8 +469,12 @@ int RunGui(HINSTANCE hInstance, int nCmdShow) {
         return 1;
     }
 
+    const wchar_t* kTitle = g_isAdmin
+        ? L"WindowToggler - 隐藏窗口显示/管理工具 [管理员]"
+        : L"WindowToggler - 隐藏窗口显示/管理工具";
+
     HWND hwnd = CreateWindowExW(
-        0, kClassName, L"WindowToggler - 隐藏窗口显示/管理工具",
+        0, kClassName, kTitle,
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 980, 580,
         nullptr, nullptr, hInstance, nullptr);

@@ -9,6 +9,7 @@ src/
 ├── win32_common.h       # 统一 Win32 宏配置（Unicode / Vista+ / WIN32_LEAN_AND_MEAN / NOMINMAX）
 ├── string_utils.h/.cpp  # 字符串大小写、HWND 格式化、.exe 后缀去除、错误文本格式化
 ├── window_ops.h/.cpp    # 顶层窗口枚举、进程名读取、置顶激活、移回主屏、显示/隐藏控制
+├── elevation.h/.cpp     # 管理员权限检测与 UAC 提权重启
 ├── cli.h/.cpp           # 命令行参数解析、控制台/重定向输出与批处理执行
 ├── gui.h/.cpp           # 主窗口、ListView、DeferWindowPos 无闪烁布局与消息循环
 └── main.cpp             # WinMain 入口（分发 CLI / GUI）及 MSVC 链接与 ComCtl32 v6 manifest
@@ -25,6 +26,7 @@ src/
   - **还原置顶 (`RESTORE`)**：取消隐藏 + 还原最小化 + 强制置顶（双击列表项默认执行）
   - **隐藏 (`SW_HIDE`)**：重新隐藏指定窗口
   - **移回主屏**：将移出屏幕外的窗口居中移回主显示器工作区
+  - **以管理员运行**：带系统原生 UAC 盾牌图标，点击后通过 UAC 提权重启；已提权时窗口标题显示 `[管理员]`，按钮显示“已是管理员”并禁用
 - 操作后自动校验 `IsWindowVisible` 状态，若因 UIPI / 权限不足未生效会在状态栏提示原因
 
 ### CLI 模式（带参数启动）
@@ -66,7 +68,7 @@ cl /EHsc /std:c++17 /utf-8 /O2 /MT /Isrc /Fe:build\WindowToggler.exe /Fo:build\ 
 
 ### MinGW-w64（g++）
 ```bash
-g++ -std=c++17 -O2 -mwindows -finput-charset=UTF-8 -Isrc src/*.cpp -o WindowToggler.exe -lcomctl32 -lgdi32 -luser32 -lshell32
+g++ -std=c++17 -O2 -mwindows -finput-charset=UTF-8 -Isrc src/*.cpp -o WindowToggler.exe -lcomctl32 -lgdi32 -luser32 -lshell32 -ladvapi32 -lole32
 ```
 
 ## 注意事项
